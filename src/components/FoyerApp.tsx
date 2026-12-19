@@ -468,14 +468,25 @@ async function handleResetAccounting() {
                 <span className="text-brand-700 font-medium">Synchronisé</span>
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-stone-500 hover:bg-stone-100"
-            >
-              <Settings className="w-5 h-5" />
-            </button>
-          </div>
+            <div className="flex items-center gap-1 lg:hidden">
+  <button
+    type="button"
+    onClick={() => setTab('reports')}
+    title="Bilans & historique"
+    className={`p-2 rounded-lg transition-colors ${tab === 'reports' ? 'bg-brand-50 text-brand-700' : 'text-stone-500 hover:bg-stone-100'}`}
+  >
+    <BarChart3 className="w-5 h-5" />
+  </button>
+  <button
+    type="button"
+    onClick={() => setSettingsOpen(true)}
+    title="Invitation & compte"
+    className="p-2 rounded-lg text-stone-500 hover:bg-stone-100"
+  >
+    <Settings className="w-5 h-5" />
+  </button>
+</div>
+
         </header>
 
         <main className="flex-1 px-4 lg:px-8 py-5 max-w-5xl w-full mx-auto space-y-5">
