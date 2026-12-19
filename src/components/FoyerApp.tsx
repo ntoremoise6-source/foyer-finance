@@ -389,7 +389,7 @@ async function handleResetAccounting() {
     { key: 'balance', label: 'Balance du couple', icon: Scale },
   ];
 
-  const remaining = metrics.totalBudget - metrics.spentOperating;
+  const remaining = metrics.totalBalance;
   const usagePct = metrics.totalBudget > 0 ? Math.round((metrics.spentOperating / metrics.totalBudget) * 100) : 0;
 
   return (
