@@ -47,7 +47,10 @@ export function FoyerApp({
 
   const [tab, setTab] = useState<TabKey>('dashboard');
   const [members, setMembers] = useState<Member[]>(initialMembers);
-  const [accounts] = useState<Account[]>(initialAccounts);
+const [accounts, setAccounts] = useState<Account[]>(initialAccounts);
+const [confirmReset, setConfirmReset] = useState(false);
+const [resetting, setResetting] = useState(false);
+
   const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [transactions, setTransactions] = useState<Transaction[]>(initialTransactions);
   const [bills, setBills] = useState<RecurringBill[]>(initialBills);
@@ -100,14 +103,23 @@ export function FoyerApp({
 
   const refreshAll = useCallback(async () => {
     const hId = initialHousehold.id;
-    const [m, c, t, b, g, s] = await Promise.all([
-      supabase.from('profiles').select('*').eq('household_id', hId),
-      supabase.from('categories').select('*').eq('household_id', hId),
-      supabase.from('transactions').select('*').eq('household_id', hId).order('tx_date', { ascending: false }),
-      supabase.from('recurring_bills').select('*').eq('household_id', hId).order('due_day', { ascending: true }),
-      supabase.from('savings_goals').select('*').eq('household_id', hId).order('created_at', { ascending: true }),
-      supabase.from('settlements').select('*').eq('household_id', hId).order('settled_date', { ascending: false }),
-    ]);
+   const [m, a, c, t, b, g, s] = await Promise.all([
+  supabase.from('profiles').select('*').eq('household_id', hId),
+  supabase.from('accounts').select('*').eq('household_id', hId),
+  supabase.from('categories').select('*').eq('household_id', hId),
+  supabase.from('transactions').select('*').eq('household_id', hId).order('tx_date', { ascending: false }),
+  supabase.from('recurring_bills').select('*').eq('household_id', hId).order('due_day', { ascending: true }),
+  supabase.from('savings_goals').select('*').eq('household_id', hId).order('created_at', { ascending: true }),
+  supabase.from('settlements').select('*').eq('household_id', hId).order('settled_date', { ascending: false }),
+]);
+if (m.data) setMembers(m.data);
+if (a.data) setAccounts(a.data);
+if (c.data) setCategories(c.data);
+if (t.data) setTransactions(t.data);
+if (b.data) setBills(b.data);
+if (g.data) setGoals(g.data);
+if (s.data) setSettlements(s.data);
+
     if (m.data) setMembers(m.data);
     if (c.data) setCategories(c.data);
     if (t.data) setTransactions(t.data);
@@ -325,6 +337,33 @@ export function FoyerApp({
     await refreshAll();
     notify('Remboursement enregistré');
   }
+async function handleUpdateAccountBalance(accountId: string, rawValue: string) {
+  const newBalance = parseInt(rawValue, 10) || 0;
+  await supabase
+    .from('accounts')
+    .update({ initial_balance: newBalance })
+    .eq('id', accountId);
+  await refreshAll();
+  notify('Solde initial mis à jour');
+}
+
+async function handleResetAccounting() {
+  setResetting(true);
+  const hId = initialHousehold.id;
+  await Promise.all([
+    supabase.from('transactions').delete().eq('household_id', hId),
+    supabase.from('settlements').delete().eq('household_id', hId),
+    supabase.from('accounts').update({ initial_balance: 0 }).eq('household_id', hId),
+    supabase.from('savings_goals').update({ current_amount: 0 }).eq('household_id', hId),
+    supabase.from('recurring_bills').update({ last_paid_month: null }).eq('household_id', hId),
+  ]);
+  await refreshAll();
+  setResetting(false);
+  setConfirmReset(false);
+  setSettingsOpen(false);
+  notify('Comptabilité réinitialisée à 0 FBu');
+}
+
 
   async function handleSignOut() {
     await supabase.auth.signOut();
@@ -907,32 +946,87 @@ export function FoyerApp({
 
       {/* Modal Settings */}
       {settingsOpen && (
-        <div className="fixed inset-0 z-50 bg-stone-900/45 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-sm rounded-2xl p-5 space-y-4">
-            <div className="flex justify-between items-center">
-              <h3 className="font-bold">Invitation &amp; compte</h3>
-              <button type="button" onClick={() => setSettingsOpen(false)}><X className="w-5 h-5 text-stone-400" /></button>
-            </div>
-            <div className="p-3.5 rounded-xl bg-brand-50 border border-brand-200 space-y-1.5">
-              <div className="text-xs font-semibold text-brand-900">Code d&apos;invitation pour ta femme</div>
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-lg font-bold tracking-widest text-brand-800">{initialHousehold.invite_code}</span>
-                <button
-                  type="button"
-                  onClick={() => { navigator.clipboard?.writeText(initialHousehold.invite_code); notify('Code copié'); }}
-                  className="p-2 rounded-lg bg-white text-brand-700 border border-brand-200"
-                >
-                  <Copy className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-            <button type="button" onClick={handleSignOut} className="w-full py-2.5 rounded-xl border border-rose-200 text-rose-600 text-sm font-semibold flex items-center justify-center gap-2 hover:bg-rose-50">
-              <LogOut className="w-4 h-4" />
-              <span>Se déconnecter</span>
-            </button>
-          </div>
+  <div className="fixed inset-0 z-50 bg-stone-900/45 flex items-center justify-center p-4">
+    <div className="bg-white w-full max-w-sm rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div className="flex justify-between items-center">
+        <h3 className="font-bold">Invitation &amp; compte</h3>
+        <button type="button" onClick={() => { setSettingsOpen(false); setConfirmReset(false); }}>
+          <X className="w-5 h-5 text-stone-400" />
+        </button>
+      </div>
+
+      <div className="p-3.5 rounded-xl bg-brand-50 border border-brand-200 space-y-1.5">
+        <div className="text-xs font-semibold text-brand-900">Code d&apos;invitation pour ta femme</div>
+        <div className="flex items-center justify-between">
+          <span className="font-mono text-lg font-bold tracking-widest text-brand-800">{initialHousehold.invite_code}</span>
+          <button
+            type="button"
+            onClick={() => { navigator.clipboard?.writeText(initialHousehold.invite_code); notify('Code copié'); }}
+            className="p-2 rounded-lg bg-white text-brand-700 border border-brand-200"
+          >
+            <Copy className="w-4 h-4" />
+          </button>
         </div>
-      )}
+      </div>
+
+      <div className="space-y-2">
+        <div className="text-xs font-semibold text-stone-700">Soldes initiaux des comptes (FBu)</div>
+        {accounts.map(acc => (
+          <div key={acc.id} className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-stone-600 truncate">{acc.name}</span>
+            <input
+              type="number"
+              defaultValue={acc.initial_balance}
+              onBlur={(e) => handleUpdateAccountBalance(acc.id, e.target.value)}
+              className="w-28 px-2.5 py-1.5 text-right font-semibold tabular-nums bg-stone-50 border border-stone-200 rounded-lg"
+            />
+          </div>
+        ))}
+      </div>
+
+      <div className="pt-2 border-t border-stone-100 space-y-2">
+        {!confirmReset ? (
+          <button
+            type="button"
+            onClick={() => setConfirmReset(true)}
+            className="w-full py-2.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100"
+          >
+            Repartir de zéro (effacer les opérations)
+          </button>
+        ) : (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-2">
+            <p className="text-xs text-rose-800">
+              Toutes les transactions, remboursements et soldes seront remis à <strong>0 FBu</strong>. Continuer ?
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="flex-1 py-1.5 rounded-lg bg-white border border-stone-200 text-xs font-medium"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={resetting}
+                onClick={handleResetAccounting}
+                className="flex-1 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold disabled:opacity-60"
+              >
+                {resetting ? 'Réinitialisation...' : 'Confirmer'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <button type="button" onClick={handleSignOut} className="w-full py-2.5 rounded-xl border border-rose-200 text-rose-600 text-sm font-semibold flex items-center justify-center gap-2 hover:bg-rose-50">
+        <LogOut className="w-4 h-4" />
+        <span>Se déconnecter</span>
+      </button>
+    </div>
+  </div>
+)}
+
 
       {toast && (
         <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl bg-stone-900 text-white text-sm font-medium shadow-lg">
