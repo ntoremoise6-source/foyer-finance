@@ -6,8 +6,10 @@ import {
   LayoutDashboard, ArrowLeftRight, PieChart as PieChartIcon, PiggyBank,
   Scale, Plus, Wallet, Settings, LogOut, Search, Trash2, CheckCircle2,
   Clock, AlertCircle, AlertTriangle, CalendarClock, TrendingUp, TrendingDown,
-  WalletCards, Landmark, X, Pencil, Copy
+  WalletCards, Landmark, X, Pencil, Copy,
+  BarChart3
 } from 'lucide-react';
+import { ReportsView } from './ReportsView';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { createClient } from '@/lib/supabase/client';
 import { formatBIF, formatDateFR, currentMonthKey, todayISO } from '@/lib/format';
@@ -16,7 +18,7 @@ import type {
   RecurringBill, SavingsGoal, Settlement
 } from '@/types/finance';
 
-type TabKey = 'dashboard' | 'transactions' | 'budgets' | 'savings' | 'balance';
+type TabKey = 'dashboard' | 'transactions' | 'budgets' | 'savings' | 'balance' | 'reports';
 
 type Props = {
   initialHousehold: Household;
@@ -387,6 +389,8 @@ async function handleResetAccounting() {
     { key: 'budgets', label: 'Budgets & factures', icon: PieChartIcon },
     { key: 'savings', label: 'Épargne', icon: PiggyBank },
     { key: 'balance', label: 'Balance du couple', icon: Scale },
+    { key: 'reports', label: 'Bilans & historique', icon: BarChart3 },
+
   ];
 
   const remaining = metrics.totalBalance;
@@ -795,6 +799,9 @@ async function handleResetAccounting() {
               </div>
             </div>
           )}
+          {tab === 'reports' && (
+  <ReportsView transactions={transactions} categories={categories} members={members} />
+)}
         </main>
       </div>
 
